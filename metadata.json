@@ -1,0 +1,6 @@
+{
+  "name": "Family Tree",
+  "description": "An interactive, beautiful, and fully self-contained family tree manager. Build, search, export, and explore lineages with fluid zoom, pan, and real-time relationship builders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

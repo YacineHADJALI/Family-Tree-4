@@ -1,0 +1,1639 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Family Tree Archive</title>
+    
+    <!-- Link Google Fonts: Inter for ultra-clean layout & typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS Play CDN for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+              serif: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Helvetica Neue"', 'Arial', 'sans-serif'],
+            },
+            colors: {
+              amber: {
+                50: '#F9FAFB',
+                100: '#F3F4F6',
+                200: '#E5E7EB',
+                300: '#D1D5DB',
+                400: '#9CA3AF',
+                500: '#3B82F6',
+                600: '#2563EB',
+                700: '#111827', // Neutral dark button / action
+                800: '#1F2937',
+                900: '#111827',
+              }
+            }
+          }
+        }
+      }
+    </script>
+    
+    <!-- Lucide Icons CDN for sleek vector graphics -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+      /* Smooth panning viewport custom styles */
+      #viewport {
+        overflow: hidden;
+        cursor: grab;
+      }
+      #viewport:active {
+        cursor: grabbing;
+      }
+      
+      /* Dots minimal blueprint background */
+      .blueprint-grid {
+        background-color: #F9FAFB;
+        background-image: radial-gradient(#E5E7EB 1px, transparent 1px);
+        background-size: 24px 24px;
+      }
+
+      /* Custom scrollbars for a beautiful clean minimalist feel */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #E5E7EB;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #D1D5DB;
+      }
+
+      /* Hide SVG scrollbar issues */
+      svg {
+        overflow: visible;
+      }
+
+      /* Print stylesheet to isolate the tree view on white paper */
+      @media print {
+        body * {
+          visibility: hidden;
+        }
+        #canvas, #canvas * {
+          visibility: visible;
+        }
+        #canvas {
+          position: absolute;
+          left: 0;
+          top: 0;
+          transform: none !important;
+        }
+        #viewport {
+          overflow: visible;
+        }
+      }
+    </style>
+  </head>
+  <body class="h-full bg-[#F9FAFB] font-sans antialiased text-gray-800 flex flex-col select-none overflow-hidden">
+
+    <!-- Toast Notification Overlay -->
+    <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 transform translate-y-[-100px] opacity-0 transition-all duration-300 pointer-events-none">
+      <div class="bg-gray-900/95 text-white text-xs font-medium py-3 px-5 rounded-lg shadow-lg flex items-center gap-2 border border-gray-800">
+        <span id="toast-icon" class="text-blue-400"></span>
+        <span id="toast-msg">Success</span>
+      </div>
+    </div>
+
+    <!-- MAIN HEADER BAR -->
+    <header class="h-16 bg-white border-b border-gray-200 px-8 flex items-center justify-between z-10 flex-shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-md bg-gray-900 flex items-center justify-center text-white transition duration-150">
+          <i data-lucide="git-branch" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h1 class="font-sans font-bold text-sm tracking-tight text-gray-900">LegacyNodes</h1>
+          <p class="text-[9px] text-gray-400 font-semibold tracking-wider uppercase">Family Archive</p>
+        </div>
+      </div>
+
+      <!-- Quick Search Bar -->
+      <div class="relative w-80 max-w-sm hidden md:block">
+        <div class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-gray-400">
+          <i data-lucide="search" class="w-3.5 h-3.5"></i>
+        </div>
+        <input 
+          type="text" 
+          id="search-input" 
+          oninput="handleSearch(this.value)" 
+          placeholder="Search relatives..." 
+          class="w-full bg-gray-50 border border-gray-200 rounded-lg py-1.5 pl-9 pr-8 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition duration-150"
+        />
+        <button id="clear-search" onclick="clearSearch()" class="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600 hidden">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- Global Actions Toolbar -->
+      <div class="flex items-center gap-2">
+        <button onclick="triggerImport()" class="px-3 py-1.5 border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition duration-150" title="Upload family JSON">
+          <i data-lucide="upload" class="w-3.5 h-3.5 text-gray-400"></i>
+          <span class="hidden sm:inline">Import JSON</span>
+        </button>
+        <button onclick="exportJSON()" class="px-3 py-1.5 border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition duration-150" title="Download tree backup">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-gray-400"></i>
+          <span class="hidden sm:inline">Export JSON</span>
+        </button>
+        <div class="h-4 w-[1px] bg-gray-200 mx-1"></div>
+        <button onclick="loadSampleTemplate()" class="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition duration-150" title="Reset to sample tree">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-gray-600"></i>
+          <span class="hidden sm:inline">Load Sample</span>
+        </button>
+        <button onclick="clearEverything()" class="px-2.5 py-1.5 border border-red-200 hover:bg-red-50 text-red-700 text-xs font-semibold rounded-lg transition duration-150" title="Delete entire tree">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Hidden file upload element for Import -->
+    <input type="file" id="import-input" class="hidden" accept=".json" onchange="importJSON(event)" />
+
+    <!-- WORKSPACE AREA: VIEWPORT + SIDEBAR -->
+    <div class="flex flex-1 relative overflow-hidden">
+      
+      <!-- VIEWPORT (CHART INTERACTIVE CANVAS) -->
+      <div id="viewport" class="flex-1 h-full relative blueprint-grid select-none">
+        <!-- Interactive Drag & Scalable Canvas -->
+        <div id="canvas" class="absolute w-0 h-0 origin-center transition-shadow duration-150" style="left: 0; top: 0; transform: translate(0px, 0px) scale(1);">
+          <!-- Dynamic SVG connector paths go here -->
+          <!-- Dynamic positioned cards go here -->
+        </div>
+
+        <!-- HUD: Navigation Controls (Bottom Right) -->
+        <div class="absolute bottom-6 right-6 flex items-center gap-1.5 bg-white border border-gray-200 rounded-lg p-1.5 shadow-sm no-pan select-none z-10">
+          <button onclick="zoomOut()" class="w-8 h-8 rounded hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-gray-900 border border-gray-100 transition duration-100">
+            <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+          </button>
+          <span id="zoom-indicator" class="text-[10px] font-bold text-gray-600 w-12 text-center select-none font-mono">100%</span>
+          <button onclick="zoomIn()" class="w-8 h-8 rounded hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-gray-900 border border-gray-100 transition duration-100">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          </button>
+          <div class="w-[1px] h-5 bg-gray-200 mx-1"></div>
+          <button onclick="resetView()" class="w-8 h-8 rounded hover:bg-gray-50 text-gray-500 hover:text-gray-900 flex items-center justify-center border border-gray-100 transition duration-100" title="Recenter View">
+            <i data-lucide="focus" class="w-3.5 h-3.5"></i>
+          </button>
+          <button onclick="window.print()" class="w-8 h-8 rounded hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-gray-900 border border-gray-100 transition duration-100" title="Print Tree Layout">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- HUD: Instructions / Quick Tips (Bottom Left) -->
+        <div class="absolute bottom-6 left-6 hidden sm:flex items-center gap-3 bg-white border border-gray-200 rounded-lg py-2 px-4 shadow-sm text-[10px] text-gray-500 select-none z-10 font-medium">
+          <span class="flex items-center gap-1.5"><i data-lucide="mouse-pointer" class="w-3.5 h-3.5 text-gray-400"></i> Drag canvas to Pan</span>
+          <span class="text-gray-200">•</span>
+          <span class="flex items-center gap-1.5"><i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-gray-400"></i> Click relative to inspect</span>
+          <span class="text-gray-200">•</span>
+          <span class="flex items-center gap-1.5"><i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-gray-400"></i> Mouse Wheel to Zoom</span>
+        </div>
+      </div>
+
+      <!-- SIDEBAR INSPECTOR / MANAGE PANEL (RIGHT SIDE) -->
+      <aside class="w-96 border-l border-gray-200 bg-white h-full flex flex-col z-20 flex-shrink-0 relative transition-all duration-300 transform">
+        <div id="sidebar-container" class="h-full flex flex-col overflow-y-auto">
+          <!-- Dynamic sidebar layout injected here (View Profile, Add Form, Edit Form, Empty Welcome) -->
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- APPLICATION ENGINE JAVASCRIPT -->
+    <script>
+      // 1. ARCHIVE SEED TEMPLATE (George & Evelyn 3-Generation Bennett Tree)
+      const sampleFamilyTree = [
+        { id: "1", name: "Richard Bennett", birthYear: 1928, deathYear: 2014, gender: "male", notes: "Patriarch. A quiet, loving botanist who preserved local forest preserves. Met Eleanor at a piano recital in Chicago.", avatarColor: "#7c2d12", spouseId: "2", parents: [] },
+        { id: "2", name: "Eleanor Bennett", birthYear: 1932, deathYear: 2021, gender: "female", notes: "Pianist. Infamous family pie expert. Wrote the Bennett holiday musical sheets enjoyed yearly.", avatarColor: "#9f1239", spouseId: "1", parents: [] },
+        { id: "3", name: "Arthur Bennett", birthYear: 1956, deathYear: null, gender: "male", notes: "Amateur birdwatcher. Holds three teaching degrees. Keeps a busy honey bee apiary in Maine.", avatarColor: "#15803d", spouseId: "4", parents: ["1", "2"] },
+        { id: "4", name: "Sarah Drake", birthYear: 1958, deathYear: null, gender: "female", notes: "High school literature teacher. Devoted to reading custom poetry under the backyard maple tree.", avatarColor: "#b45309", spouseId: "3", parents: [] },
+        { id: "5", name: "Helen Bennett", birthYear: 1960, deathYear: null, gender: "female", notes: "Architect. Painted portrait murals of local wildlife. Always watercoloring at family events.", avatarColor: "#0f766e", spouseId: "6", parents: ["1", "2"] },
+        { id: "6", name: "Michael Reynolds", birthYear: 1958, deathYear: null, gender: "male", notes: "Novelist. Published several cozy woodland mystery series, loves roasting coffee beans on weekends.", avatarColor: "#475569", spouseId: "5", parents: [] },
+        { id: "7", name: "Charles Bennett", birthYear: 1964, deathYear: null, gender: "male", notes: "Sailing coach & marine biologist in Seattle. Spends winter seasons studying humpback whale routes.", avatarColor: "#3730a3", spouseId: null, parents: ["1", "2"] },
+        { id: "8", name: "Chloe Bennett", birthYear: 1990, deathYear: null, gender: "female", notes: "Photojournalist. Devotes time documenting global heritage traditions. Love camping with Leo.", avatarColor: "#581c87", spouseId: "9", parents: ["3", "4"] },
+        { id: "9", name: "Leo Vance", birthYear: 1988, deathYear: null, gender: "male", notes: "Artisan bread baker. Keeps three starter yeasts named after towns. Food blog enthusiast.", avatarColor: "#1e3a8a", spouseId: "8", parents: [] },
+        { id: "10", name: "Lily Reynolds", birthYear: 1988, deathYear: null, gender: "female", notes: "Urban planner who is building structural vertical gardens in city cores. Master botanical sketcher.", avatarColor: "#047857", spouseId: null, parents: ["5", "6"] },
+        { id: "11", name: "Lucas Reynolds", birthYear: 1992, deathYear: null, gender: "male", notes: "Violoncello builder. Carefully sources spruce wood. Performs cello symphonies with amateur groups.", avatarColor: "#0369a1", spouseId: null, parents: ["5", "6"] },
+        { id: "12", name: "Emily Bennett", birthYear: 1998, deathYear: null, gender: "female", notes: "Equine veterinarian. Volunteers at animal sanctuaries. Enjoys competitive trail riding.", avatarColor: "#b45309", spouseId: null, parents: ["7"] },
+        { id: "13", name: "Maya Vance", birthYear: 2018, deathYear: null, gender: "female", notes: "Great-granddaughter. Lover of block puzzle skyscrapers and finding shiny pebbles. Learns the violin.", avatarColor: "#b91c1c", spouseId: null, parents: ["8", "9"] }
+      ];
+
+      // Palettes for selection
+      const colorsPalette = [
+        { name: "Walnut", hex: "#7c2d12" },
+        { name: "Rosewood", hex: "#9f1239" },
+        { name: "Bronze", hex: "#c2410c" },
+        { name: "Amber", hex: "#b45309" },
+        { name: "Emerald", hex: "#047857" },
+        { name: "Forest", hex: "#15803d" },
+        { name: "Teal", hex: "#0f766e" },
+        { name: "Sky", hex: "#0369a1" },
+        { name: "Indigo", hex: "#3730a3" },
+        { name: "Grape", hex: "#581c87" },
+        { name: "Charcoal", hex: "#334155" },
+        { name: "Plum", hex: "#701a75" }
+      ];
+
+      // State Managers
+      let members = [];
+      let selectedMemberId = null;
+      let sidebarMode = 'view'; // view | edit | add-relative | create-first
+      let currentLayoutNodes = [];
+      let searchFilter = "";
+
+      // Drag, Pan, Zoom Workspace Parameters
+      let scale = 0.95;
+      let panX = 0;
+      let panY = 0;
+      let isDragging = false;
+      let startX = 0;
+      let startY = 0;
+
+      const viewport = document.getElementById('viewport');
+      const canvas = document.getElementById('canvas');
+
+      // 2. INIT ENGINE
+      window.addEventListener('DOMContentLoaded', () => {
+        // Load data on load
+        const saved = localStorage.getItem('family_tree_members_data');
+        if (saved) {
+          try {
+            members = JSON.parse(saved);
+          } catch (e) {
+            console.error("Local storage corrupt. Loading default sample.", e);
+            members = JSON.parse(JSON.stringify(sampleFamilyTree));
+          }
+        } else {
+          // Default to sample tree
+          members = JSON.parse(JSON.stringify(sampleFamilyTree));
+        }
+
+        // Set up Viewport event listeners
+        initPanZoomEventHandlers();
+        
+        // Initial Render
+        renderWorkspace();
+
+        // Recenter after layout
+        setTimeout(() => {
+          resetView();
+        }, 150);
+      });
+
+      function saveTreeToStorage() {
+        localStorage.setItem('family_tree_members_data', JSON.stringify(members));
+      }
+
+      // 3. TREE LAYOUT ALGORITHMS & POSITION CALCULATIONS
+      function getRoots() {
+        const roots = members.filter(m => !m.parents || m.parents.length === 0);
+        const uniqueRoots = [];
+        const seenSpouses = new Set();
+        
+        roots.forEach(r => {
+          if (!seenSpouses.has(r.id)) {
+            uniqueRoots.push(r.id);
+            if (r.spouseId) seenSpouses.add(r.spouseId);
+          }
+        });
+        return uniqueRoots;
+      }
+
+      function buildFamilyTree(memberId, visited = new Set()) {
+        if (visited.has(memberId)) return null;
+        visited.add(memberId);
+
+        const m = members.find(x => x.id === memberId);
+        if (!m) return null;
+
+        const spouse = m.spouseId ? members.find(x => x.id === m.spouseId) : null;
+        if (spouse) visited.add(spouse.id);
+
+        // Find child IDs
+        let childrenIds = [];
+        members.forEach(x => {
+          if (x.parents && x.parents.includes(m.id)) {
+            // Include child if it has current parent
+            childrenIds.push(x.id);
+          }
+        });
+        childrenIds = [...new Set(childrenIds)];
+
+        // Recurse children
+        const childrenNodes = [];
+        childrenIds.forEach(cId => {
+          const childTree = buildFamilyTree(cId, visited);
+          if (childTree) {
+            childrenNodes.push(childTree);
+          }
+        });
+
+        // Sort children by birth year
+        childrenNodes.sort((a, b) => {
+          const birthA = a.parent1.birthYear || 0;
+          const birthB = b.parent1.birthYear || 0;
+          return birthA - birthB;
+        });
+
+        return {
+          type: spouse ? 'couple' : 'single',
+          parent1: m,
+          parent2: spouse,
+          children: childrenNodes,
+          width: 0,
+          x: 0,
+          y: 0
+        };
+      }
+
+      function calculateWidths(node) {
+        if (!node) return 0;
+        if (!node.children || node.children.length === 0) {
+          node.width = node.type === 'couple' ? 380 : 200;
+          return node.width;
+        }
+
+        let childrenTotalWidth = 0;
+        const siblingGap = 40;
+        node.children.forEach(c => {
+          childrenTotalWidth += calculateWidths(c);
+        });
+        const totalSpan = childrenTotalWidth + (node.children.length - 1) * siblingGap;
+        const ownWidth = node.type === 'couple' ? 380 : 200;
+        
+        node.width = Math.max(ownWidth, totalSpan);
+        return node.width;
+      }
+
+      function assignCoordinates(node, startX, level = 0) {
+        if (!node) return;
+        node.y = level * 230; // 230px space per level
+
+        if (!node.children || node.children.length === 0) {
+          node.x = startX + (node.width / 2);
+        } else {
+          let childrenWidth = 0;
+          const siblingGap = 40;
+          node.children.forEach(c => {
+            childrenWidth += c.width;
+          });
+          const totalChildrenWidth = childrenWidth + (node.children.length - 1) * siblingGap;
+          
+          const childrenSpanStart = startX + (node.width - totalChildrenWidth) / 2;
+          let currentX = childrenSpanStart;
+          
+          node.children.forEach(c => {
+            assignCoordinates(c, currentX, level + 1);
+            currentX += c.width + siblingGap;
+          });
+
+          // Center parent perfectly over children's midpoints
+          const firstChild = node.children[0];
+          const lastChild = node.children[node.children.length - 1];
+          node.x = (firstChild.x + lastChild.x) / 2;
+        }
+      }
+
+      // CONNECTOR LINE DRAWER (Orthogonal paths)
+      function drawConnectors(node, svgPaths) {
+        if (!node || !node.children || node.children.length === 0) return;
+
+        const startX = node.x;
+        const startY = node.y + 48; // bottom boundary of 96px card
+        const midY = node.y + 130;  // split vertical height mid-layer
+
+        // draw vertical trunk line down to split point
+        svgPaths.push(`
+          <path d="M ${startX} ${startY} L ${startX} ${midY}" 
+                stroke="#94A3B8" stroke-width="1.25" stroke-linecap="round" fill="none" />
+        `);
+
+        // Find child nodes midpoints
+        const childXs = node.children.map(c => c.x);
+        const minX = Math.min(...childXs);
+        const maxX = Math.max(...childXs);
+
+        // draw horizontal branch link
+        if (node.children.length > 1) {
+          svgPaths.push(`
+            <path d="M ${minX} ${midY} L ${maxX} ${midY}" 
+                  stroke="#94A3B8" stroke-width="1.25" stroke-linecap="round" fill="none" />
+          `);
+        }
+
+        // draw drop down branches into children's heads
+        node.children.forEach(c => {
+          const childTopY = c.y - 48; // top center of card
+          svgPaths.push(`
+            <path d="M ${c.x} ${midY} L ${c.x} ${childTopY}" 
+                  stroke="#94A3B8" stroke-width="1.25" stroke-linecap="round" fill="none" />
+          `);
+          drawConnectors(c, svgPaths);
+        });
+      }
+
+      // Render nodes and connectors
+      function renderTreeCanvas() {
+        const roots = getRoots();
+        const canvasEl = document.getElementById('canvas');
+
+        if (roots.length === 0) {
+          selectedMemberId = null;
+          sidebarMode = 'create-first';
+          canvasEl.innerHTML = `
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center p-8 select-none" style="min-width: 800px; transform: translate(-50%, -50%);">
+              <div class="w-12 h-12 rounded-lg bg-gray-100 text-gray-700 flex items-center justify-center mb-4 border border-gray-200">
+                <i data-lucide="git-branch" class="w-5 h-5"></i>
+              </div>
+              <h3 class="font-sans text-sm font-bold text-gray-900 mb-1.5 tracking-tight">Create Your Family Archive</h3>
+              <p class="text-[11px] text-gray-400 max-w-sm mb-5 leading-relaxed">The archive is currently empty. Set down your lineage roots by creating your first family ancestor below.</p>
+              <div class="flex gap-2">
+                <button onclick="changeSidebarMode('create-first')" class="px-4 py-2 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer transition">
+                  Create Ancestor Node
+                </button>
+                <button onclick="loadSampleTemplate()" class="px-4 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg shadow-xs cursor-pointer transition">
+                  Load Cohort Sample
+                </button>
+              </div>
+            </div>
+          `;
+          lucide.createIcons();
+          return;
+        }
+
+        // build logical trees
+        const rootNodes = [];
+        const globalVisited = new Set();
+        roots.forEach(rId => {
+          const treeNode = buildFamilyTree(rId, globalVisited);
+          if (treeNode) {
+            rootNodes.push(treeNode);
+          }
+        });
+
+        // Compute width offsets side-by-side
+        let totalWidth = 0;
+        const forestGap = 160;
+        rootNodes.forEach(node => {
+          calculateWidths(node);
+          totalWidth += node.width;
+        });
+        totalWidth += (rootNodes.length - 1) * forestGap;
+
+        // Assign top-down generation locations centered around (0,0) offset
+        let startX = -(totalWidth / 2);
+        rootNodes.forEach(node => {
+          assignCoordinates(node, startX, 0);
+          startX += node.width + forestGap;
+        });
+
+        // Gather SVG connector paths and absolute card structures
+        currentLayoutNodes = [];
+        const svgPaths = [];
+        const cardsMarkup = [];
+
+        function collectNodes(node) {
+          if (!node) return;
+          currentLayoutNodes.push(node);
+
+          const isCouple = node.type === 'couple';
+          const top = node.y;
+          const left = node.x;
+
+          let markup = "";
+          if (isCouple) {
+            markup = `
+              <div class="family-unit-node absolute" style="left: ${left}px; top: ${top}px; transform: translate(-50%, -50%);">
+                <div class="flex items-center gap-2 p-1.5 bg-white border border-gray-200 rounded-lg shadow-xs hover:shadow-sm transition duration-200">
+                  ${renderMemberCard(node.parent1)}
+                  <div class="flex flex-col items-center justify-center w-7 h-7 rounded-md bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-500 hover:text-gray-800 flex-shrink-0 relative z-10 hover:scale-105 transition duration-150 cursor-pointer" onclick="addChildFromCouple('${node.parent1.id}', '${node.parent2.id}', event)" title="Add descendant">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  </div>
+                  ${renderMemberCard(node.parent2)}
+                </div>
+              </div>
+            `;
+          } else {
+            markup = `
+              <div class="family-unit-node absolute" style="left: ${left}px; top: ${top}px; transform: translate(-50%, -50%);">
+                <div class="flex items-center gap-2 p-1.5 bg-white border border-gray-200 rounded-lg shadow-xs hover:shadow-sm transition duration-200">
+                  ${renderMemberCard(node.parent1)}
+                  <div class="flex flex-col items-center justify-center w-7 h-7 rounded-md bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-500 hover:text-gray-800 flex-shrink-0 relative z-10 hover:scale-105 transition duration-150 cursor-pointer" onclick="quickSelectPartner('${node.parent1.id}', event)" title="Connect Spouse">
+                    <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                  </div>
+                  <!-- Empty Spouse Slot -->
+                  <div onclick="quickSelectPartner('${node.parent1.id}', event)" class="flex items-center justify-center w-[165px] h-[96px] border border-dashed border-gray-200 hover:border-gray-300 rounded-lg bg-gray-50/40 hover:bg-gray-50 text-gray-400 hover:text-gray-650 cursor-pointer transition duration-150 group no-pan">
+                    <div class="flex flex-col items-center text-[9px] font-bold tracking-wider text-gray-400 group-hover:text-gray-600 uppercase">
+                      <i data-lucide="plus" class="w-3.5 h-3.5 mb-1 group-hover:scale-110 transition duration-150"></i>
+                      <span>Add Spouse</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+
+          cardsMarkup.push(markup);
+          drawConnectors(node, svgPaths);
+
+          if (node.children) {
+            node.children.forEach(c => collectNodes(c));
+          }
+        }
+
+        rootNodes.forEach(node => collectNodes(node));
+
+        // Inject inside canvas with 5000px displacement to prevent wrapping
+        canvasEl.innerHTML = `
+          <!-- Connectors Canvas Panel -->
+          <svg id="svg-layer" class="absolute top-0 left-0 pointer-events-none" style="width: 10000px; height: 10000px; transform: translate(-5000px, -5000px);">
+            <g transform="translate(5000, 5000)">
+              ${svgPaths.join('\n')}
+            </g>
+          </svg>
+          <!-- Graphical HTML Node Elements -->
+          <div id="nodes-layer" class="absolute top-0 left-0 pointer-events-none" style="width: 10000px; height: 10000px; transform: translate(-5000px, -5000px);">
+            <div style="position: absolute; left: 5000px; top: 5000px; width: 0; height: 0; overflow: visible;">
+              ${cardsMarkup.join('\n')}
+            </div>
+          </div>
+        `;
+
+        lucide.createIcons();
+      }
+
+      function renderMemberCard(m) {
+        if (!m) return '';
+        const isSelected = selectedMemberId === m.id;
+        const matchesFilter = searchFilter && m.name.toLowerCase().includes(searchFilter.toLowerCase());
+        
+        let highlightStyleClass = "";
+        if (matchesFilter) {
+          highlightStyleClass = "ring-4 ring-blue-500/20 scale-105 z-40 shadow-sm";
+        }
+        
+        const selectionCardOutline = isSelected 
+          ? 'border-blue-500 ring-4 ring-blue-500/10 scale-105 shadow-md z-30' 
+          : 'border-gray-200 hover:border-gray-300 hover:scale-[1.01] shadow-xs';
+
+        // lifespan metadata text
+        const yearsSpanText = m.deathYear 
+          ? `${m.birthYear} – ${m.deathYear}` 
+          : `${m.birthYear} – Present`;
+
+        // gender pill colors
+        let badgeColorClass = 'bg-gray-100 text-gray-600 border-gray-200';
+        if (m.gender === 'male') {
+          badgeColorClass = 'bg-blue-50 text-blue-600 border-blue-100/30';
+        } else if (m.gender === 'female') {
+          badgeColorClass = 'bg-rose-50 text-rose-600 border-rose-100/30';
+        } else if (m.gender === 'non-binary' || m.gender === 'other') {
+          badgeColorClass = 'bg-gray-100 text-gray-600 border-gray-200';
+        }
+
+        return `
+          <div onclick="selectMember('${m.id}', event)" class="card w-[165px] h-[96px] flex flex-col justify-between p-2.5 bg-white border rounded-lg cursor-pointer select-none transition duration-150 relative no-pan ${selectionCardOutline} ${highlightStyleClass}">
+            <!-- Top bar: avatar, initials, full name, year span -->
+            <div class="flex items-start gap-2 overflow-hidden">
+              <!-- Initials Avatar -->
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold text-white flex-shrink-0" style="background-color: ${m.avatarColor || '#e2e8f0'}">
+                ${m.name ? m.name.trim().charAt(0) : '?'}
+              </div>
+              <div class="flex flex-col overflow-hidden">
+                <span class="font-sans text-[11px] font-bold text-gray-900 leading-tight truncate-name line-clamp-2 max-h-[30px]" title="${m.name}">${m.name}</span>
+                <span class="text-[9px] text-gray-400 font-semibold tracking-wide whitespace-nowrap mt-0.5">${yearsSpanText}</span>
+              </div>
+            </div>
+
+            <!-- Bottom Pill -->
+            <div class="flex items-center justify-between mt-1 pt-1 border-t border-gray-150">
+              <span class="px-1.5 py-0.5 text-[8px] rounded font-bold tracking-wider uppercase border ${badgeColorClass}">
+                ${m.gender}
+              </span>
+              ${m.notes ? `<i data-lucide="file-text" class="w-3.5 h-3.5 text-gray-300 hover:text-gray-400 transition" title="View Biography"></i>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+
+      // 4. INTERACTIVE ZOOM / PAN CONTROLLER ENGINE (Figma Style)
+      function initPanZoomEventHandlers() {
+        viewport.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const zoomCoefficient = 1.12;
+          const originalScaleState = scale;
+
+          if (e.deltaY < 0) {
+            scale = Math.min(scale * zoomCoefficient, 2.5);
+          } else {
+            scale = Math.max(scale / zoomCoefficient, 0.2);
+          }
+
+          // Calculate offset alignment so browser zooms right where user pointer resides!
+          const viewportBoundingRect = viewport.getBoundingClientRect();
+          const mousePointerX = e.clientX - viewportBoundingRect.left;
+          const mousePointerY = e.clientY - viewportBoundingRect.top;
+
+          panX = mousePointerX - (mousePointerX - panX) * (scale / originalScaleState);
+          panY = mousePointerY - (mousePointerY - panY) * (scale / originalScaleState);
+
+          updateTransform();
+        }, { passive: false });
+
+        viewport.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return; // Only left click drag
+          
+          // Terminate panning if user clicked inside input drawer, buttons or cards
+          const targetIsCard = e.target.closest('.card');
+          const targetIsNoPan = e.target.closest('.no-pan');
+          if (targetIsCard || targetIsNoPan) return;
+
+          isDragging = true;
+          viewport.style.cursor = 'grabbing';
+          startX = e.clientX - panX;
+          startY = e.clientY - panY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!isDragging) return;
+          panX = e.clientX - startX;
+          panY = e.clientY - startY;
+          updateTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+          if (isDragging) {
+            isDragging = false;
+            viewport.style.cursor = 'grab';
+          }
+        });
+      }
+
+      function updateTransform() {
+        canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+        document.getElementById('zoom-indicator').innerText = `${Math.round(scale * 100)}%`;
+      }
+
+      function zoomIn() {
+        scale = Math.min(scale * 1.25, 2.5);
+        updateTransform();
+      }
+
+      function zoomOut() {
+        scale = Math.max(scale / 1.25, 0.2);
+        updateTransform();
+      }
+
+      // Smoothly measure tree dimensions and translates viewport layout right into focus center
+      function resetView() {
+        const viewportWidth = viewport.clientWidth;
+        const viewportHeight = viewport.clientHeight;
+
+        if (currentLayoutNodes.length === 0) {
+          panX = viewportWidth / 2;
+          panY = viewportHeight / 2;
+          scale = 1.0;
+          updateTransform();
+          return;
+        }
+
+        let leftBoundary = Infinity;
+        let rightBoundary = -Infinity;
+        let topBoundary = Infinity;
+        let bottomBoundary = -Infinity;
+
+        currentLayoutNodes.forEach(node => {
+          const halfWidthOffset = node.width / 2;
+          leftBoundary = Math.min(leftBoundary, node.x - halfWidthOffset);
+          rightBoundary = Math.max(rightBoundary, node.x + halfWidthOffset);
+          topBoundary = Math.min(topBoundary, node.y - 48);
+          bottomBoundary = Math.max(bottomBoundary, node.y + 120);
+        });
+
+        const chartFullWidth = rightBoundary - leftBoundary;
+        const chartFullHeight = bottomBoundary - topBoundary;
+
+        // scale dynamically with nice padded gaps (80% viewport allowance)
+        const scaleX = (viewportWidth * 0.85) / chartFullWidth;
+        const scaleY = (viewportHeight * 0.82) / chartFullHeight;
+        
+        scale = Math.min(Math.min(scaleX, scaleY), 1.15);
+        scale = Math.max(scale, 0.35); // keep safe visibility bounds
+
+        const midX = leftBoundary + chartFullWidth / 2;
+        const midY = topBoundary + chartFullHeight / 2;
+
+        panX = viewportWidth / 2 - midX * scale;
+        panY = viewportHeight / 2 - midY * scale;
+
+        updateTransform();
+      }
+
+
+      // 5. SIDEBAR PROFILE / FORMS STATE RENDERING ENGINE
+      function renderWorkspace() {
+        renderTreeCanvas();
+        renderSidebar();
+      }
+
+      function renderSidebar() {
+        const sidebar = document.getElementById('sidebar-container');
+        
+        if (members.length === 0 && sidebarMode !== 'create-first') {
+          sidebarMode = 'create-first';
+        }
+
+        if (sidebarMode === 'create-first') {
+          sidebar.innerHTML = renderCreateFirstTemplate();
+          lucide.createIcons();
+          return;
+        }
+
+        if (!selectedMemberId) {
+          sidebar.innerHTML = renderNoSelectionTemplate();
+          lucide.createIcons();
+          return;
+        }
+
+        const currentMember = members.find(m => m.id === selectedMemberId);
+        if (!currentMember) {
+          selectedMemberId = null;
+          sidebar.innerHTML = renderNoSelectionTemplate();
+          lucide.createIcons();
+          return;
+        }
+
+        // Render appropriate view states inside Drawer
+        switch (sidebarMode) {
+          case 'view':
+            sidebar.innerHTML = renderProfileViewTemplate(currentMember);
+            break;
+          case 'edit':
+            sidebar.innerHTML = renderEditProfileFormTemplate(currentMember);
+            break;
+          case 'add-relative':
+            sidebar.innerHTML = renderAddRelativeFormTemplate(currentMember);
+            break;
+        }
+
+        lucide.createIcons();
+      }
+
+      // SIDEBAR ELEMENT: EMPTY ARCHIVE TEMPLATE
+      function renderNoSelectionTemplate() {
+        return `
+          <div class="p-8 flex flex-col items-center justify-center text-center h-full max-h-screen select-none">
+            <div class="w-12 h-12 rounded-full bg-gray-50 text-gray-600 border border-gray-200 flex items-center justify-center mb-4 shadow-xs">
+              <i data-lucide="book-open" class="w-5 h-5"></i>
+            </div>
+            <h2 class="font-sans text-sm font-bold text-gray-900 mb-1 leading-tight tracking-tight">Genealogy Inspector</h2>
+            <p class="text-[11px] text-gray-400 max-w-xs leading-relaxed mb-6">Select any relative inside the canvas layout to view their biographic chronicle, edit stats, or forge new family connections.</p>
+            <div class="w-full bg-gray-50 p-4 border border-gray-200 rounded-lg flex items-start gap-3">
+              <div class="text-gray-400 flex-shrink-0 mt-0.5"><i data-lucide="info" class="w-4 h-4"></i></div>
+              <p class="text-[10px] text-gray-500 text-left leading-relaxed">Search members dynamically from the head bar, or select <b>"Load Sample"</b> to observe 13 members in a ready-to-test tree.</p>
+            </div>
+          </div>
+        `;
+      }
+
+      // SIDEBAR ELEMENT: START COLD PROFILE
+      function renderCreateFirstTemplate() {
+        return `
+          <div class="p-6 flex flex-col h-full select-none">
+            <div class="pb-4 border-b border-gray-100">
+              <h2 class="font-sans text-sm font-bold text-gray-900 tracking-tight">Plant Seed Ancestor</h2>
+              <p class="text-[11px] text-gray-400 mt-0.5">Let's craft the supreme base root of your family tree.</p>
+            </div>
+            
+            <form onsubmit="saveFirstMember(event)" class="space-y-4 pt-5 flex-1 select-none no-pan">
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Full Name</label>
+                <input required type="text" id="first-name" placeholder="e.g. Richard Bennett" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Gender</label>
+                  <select id="first-gender" class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition bg-white">
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="non-binary">Non-Binary</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Birth Year</label>
+                  <input required type="number" id="first-birth" placeholder="e.g. 1928" min="0" max="${new Date().getFullYear()}" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <input type="checkbox" id="first-deceased-toggle" onchange="toggleDeceasedField('first-deceased-block', this)" class="rounded text-gray-900 focus:ring-gray-900 border-gray-300 w-4 h-4 cursor-pointer" />
+                <label for="first-deceased-toggle" class="text-xs font-semibold text-gray-750 cursor-pointer select-none">Is Deceased</label>
+              </div>
+
+              <div id="first-deceased-block" class="hidden">
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Death Year</label>
+                <input type="number" id="first-death" placeholder="e.g. 2014" min="0" max="${new Date().getFullYear()}" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Biography & Notes</label>
+                <textarea id="first-notes" rows="4" placeholder="Share childhood origins, trades, or warm traits..." class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition resize-none"></textarea>
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1.5">Avatar Branch Theme</label>
+                <div class="grid grid-cols-6 gap-2" id="first-avatar-grid">
+                  ${renderColorSelectorGrid('first-color')}
+                </div>
+              </div>
+
+              <div class="pt-4">
+                <button type="submit" class="w-full bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold py-2 rounded-lg shadow-sm cursor-pointer transition">
+                  Plant Family Ancestor
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      // SIDEBAR ELEMENT: READ DETAILED PROFILE PANEL
+      function renderProfileViewTemplate(m) {
+        const age = m.deathYear 
+          ? `${m.deathYear - m.birthYear} (Deceased)` 
+          : `${new Date().getFullYear() - m.birthYear} (Living)`;
+
+        const spouse = m.spouseId ? members.find(x => x.id === m.spouseId) : null;
+        
+        // Locate related lists
+        const parents = (m.parents || []).map(pId => members.find(x => x.id === pId)).filter(Boolean);
+        const children = members.filter(x => x.parents && x.parents.includes(m.id));
+
+        // find siblings (members sharing identical parent IDs)
+        let siblings = [];
+        if (m.parents && m.parents.length > 0) {
+          siblings = members.filter(x => 
+            x.id !== m.id && 
+            x.parents && 
+            x.parents.some(p => m.parents.includes(p))
+          );
+        }
+
+        return `
+          <div class="flex flex-col h-full bg-white select-none">
+            
+            <!-- Hero Minimalist Header -->
+            <div class="h-24 w-full bg-gray-50 border-b border-gray-100 flex-shrink-0 relative">
+              <!-- Floating Gender Pill -->
+              <div class="absolute top-4 right-4 bg-gray-200/60 text-gray-700 font-bold tracking-wider uppercase text-[8px] px-2 py-0.5 rounded select-none">
+                ${m.gender}
+              </div>
+              
+              <!-- Clean Avatar Circle -->
+              <div class="absolute bottom-[-16px] left-6 w-14 h-14 rounded-full bg-white p-0.5 border border-gray-200 shadow-xs flex items-center justify-center">
+                <div class="w-full h-full rounded-full flex items-center justify-center font-bold text-sm text-white font-sans" style="background-color: ${m.avatarColor || '#334155'}">
+                  ${m.name ? m.name.charAt(0) : '?'}
+                </div>
+              </div>
+            </div>
+
+            <!-- Profile Info Body -->
+            <div class="px-6 pt-8 pb-6 flex-1 overflow-y-auto space-y-6">
+              
+              <!-- Identity Details -->
+              <div>
+                <h2 class="font-sans text-base font-bold text-gray-900 leading-tight tracking-tight">${m.name}</h2>
+                <div class="flex items-center gap-2 text-[11px] text-gray-400 font-semibold mt-1">
+                  <span>${m.birthYear} – ${m.deathYear || 'Present'}</span>
+                  <span>•</span>
+                  <span>Age ${age}</span>
+                </div>
+              </div>
+
+              <!-- Action Bar buttons -->
+              <div class="grid grid-cols-2 gap-2 no-pan">
+                <button onclick="changeSidebarMode('edit')" class="px-3 py-1.5 bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer">
+                  <i data-lucide="edit-3" class="w-3.5 h-3.5 text-gray-400"></i> Edit Profile
+                </button>
+                <button onclick="changeSidebarMode('add-relative')" class="px-3 py-1.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Relative
+                </button>
+              </div>
+
+              <!-- Narrative / Biography section -->
+              <div class="space-y-1.5">
+                <h3 class="text-[9px] font-bold tracking-wider uppercase text-gray-400">Biography & Memories</h3>
+                <div class="bg-gray-50 border border-gray-200 p-3.5 rounded-lg">
+                  <p class="text-[11px] text-gray-600 leading-normal italic font-medium">
+                    ${m.notes ? m.notes : `No memoir recorded yet for ${m.name}.`}
+                  </p>
+                </div>
+              </div>
+
+              <!-- Relationship Kin Connections -->
+              <div class="space-y-4 pt-2 border-t border-gray-100">
+                <h3 class="text-[9px] font-bold tracking-wider uppercase text-gray-400">Immediate Kin</h3>
+                
+                <!-- Spouses list -->
+                <div>
+                  <h4 class="text-[8px] font-bold text-gray-400 uppercase tracking-wider mb-2">Partner / Spouse</h4>
+                  ${spouse 
+                    ? renderRelativeClickableCard(spouse) 
+                    : `
+                      <p class="text-[10px] text-gray-400 font-medium italic flex items-center gap-1.5">
+                        No spouse linked.
+                      </p>
+                    `
+                  }
+                </div>
+
+                <!-- Parents list -->
+                <div>
+                  <h4 class="text-[8px] font-bold text-gray-400 uppercase tracking-wider mb-2">Parents</h4>
+                  ${parents.length > 0 
+                    ? `<div class="space-y-1.5">${parents.map(p => renderRelativeClickableCard(p)).join('')}</div>` 
+                    : `
+                      <p class="text-[10px] text-gray-400 font-medium italic">
+                        No parents linked.
+                      </p>
+                    `
+                  }
+                </div>
+
+                <!-- Children list -->
+                <div>
+                  <h4 class="text-[8px] font-bold text-gray-400 uppercase tracking-wider mb-2">Descendant Offspring</h4>
+                  ${children.length > 0 
+                    ? `<div class="space-y-1.5">${children.map(c => renderRelativeClickableCard(c)).join('')}</div>` 
+                    : `
+                      <p class="text-[10px] text-gray-400 font-medium italic">
+                        No descendant children recorded.
+                      </p>
+                    `
+                  }
+                </div>
+
+                <!-- Siblings list -->
+                <div>
+                  <h4 class="text-[8px] font-bold text-gray-400 uppercase tracking-wider mb-2">Siblings</h4>
+                  ${siblings.length > 0 
+                    ? `<div class="space-y-1.5">${siblings.map(s => renderRelativeClickableCard(s)).join('')}</div>` 
+                    : `
+                      <p class="text-[10px] text-gray-400 font-medium italic">
+                        No sibling siblings detected.
+                      </p>
+                    `
+                  }
+                </div>
+
+              </div>
+
+              <!-- Destructive Deletion Link -->
+              <div class="pt-6 border-t border-gray-100 no-pan">
+                <button onclick="confirmDeleteMember('${m.id}')" class="text-[11px] text-red-500 hover:text-red-700 font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete Member from Archive
+                </button>
+              </div>
+
+            </div>
+          </div>
+        `;
+      }
+
+      function renderRelativeClickableCard(relative) {
+        return `
+          <div onclick="teleportAndSelectRel('${relative.id}')" class="flex items-center justify-between p-2 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition duration-150 no-pan select-none">
+            <div class="flex items-center gap-2.5 overflow-hidden">
+              <div class="w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold text-white flex-shrink-0" style="background-color: ${relative.avatarColor || '#94a3b8'}">
+                ${relative.name ? relative.name.charAt(0) : '?'}
+              </div>
+              <div class="flex flex-col overflow-hidden">
+                <span class="text-[11px] font-sans font-bold text-gray-800 leading-tight truncate">${relative.name}</span>
+                <span class="text-[9px] text-gray-400 mt-0.5">${relative.birthYear} – ${relative.deathYear || 'Present'}</span>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-gray-400"></i>
+          </div>
+        `;
+      }
+
+      // SIDEBAR ELEMENT: EDIT EDIT STATS FORM
+      function renderEditProfileFormTemplate(m) {
+        return `
+          <div class="p-6 flex flex-col h-full bg-white select-none">
+            <div class="pb-4 border-b border-gray-100 flex items-center justify-between">
+              <div>
+                <h2 class="font-sans text-sm font-bold text-gray-900 tracking-tight">Edit Profile Details</h2>
+                <p class="text-[11px] text-gray-400 mt-0.5">Revise details for ${m.name}.</p>
+              </div>
+              <button onclick="changeSidebarMode('view')" class="text-gray-400 hover:text-gray-650 no-pan cursor-pointer">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            
+            <form onsubmit="saveEditMember(event, '${m.id}')" class="space-y-4 pt-5 flex-1 select-none no-pan">
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Full Name</label>
+                <input required type="text" id="edit-name" value="${m.name}" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Gender</label>
+                  <select id="edit-gender" class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition bg-white">
+                    <option value="male" ${m.gender === 'male' ? 'selected' : ''}>Male</option>
+                    <option value="female" ${m.gender === 'female' ? 'selected' : ''}>Female</option>
+                    <option value="non-binary" ${m.gender === 'non-binary' ? 'selected' : ''}>Non-Binary</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Birth Year</label>
+                  <input required type="number" id="edit-birth" value="${m.birthYear || ''}" min="0" max="${new Date().getFullYear()}" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <input type="checkbox" id="edit-deceased-toggle" ${m.deathYear ? 'checked' : ''} onchange="toggleDeceasedField('edit-deceased-block', this)" class="rounded text-gray-900 focus:ring-gray-900 border-gray-300 w-4 h-4 cursor-pointer" />
+                <label for="edit-deceased-toggle" class="text-xs font-semibold text-gray-750 cursor-pointer select-none">Is Deceased</label>
+              </div>
+
+              <div id="edit-deceased-block" class="${m.deathYear ? '' : 'hidden'}">
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Death Year</label>
+                <input type="number" id="edit-death" value="${m.deathYear || ''}" min="0" max="${new Date().getFullYear()}" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Biography & Memories</label>
+                <textarea id="edit-notes" rows="4" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition resize-none pb-4">${m.notes || ''}</textarea>
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1.5">Avatar Branch Theme</label>
+                <div class="grid grid-cols-6 gap-2" id="edit-avatar-grid">
+                  ${renderColorSelectorGrid('edit-color', m.avatarColor)}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 pt-4">
+                <button type="button" onclick="changeSidebarMode('view')" class="w-full bg-gray-55 hover:bg-gray-100 border border-gray-200 text-gray-700 text-xs font-semibold py-2 rounded-lg transition">
+                  Cancel
+                </button>
+                <button type="submit" class="w-full bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold py-2 rounded-lg shadow-sm transition">
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      // SIDEBAR ELEMENT: ADD RELATIVE FORM
+      function renderAddRelativeFormTemplate(m) {
+        return `
+          <div class="p-6 flex flex-col h-full bg-white select-none">
+            <div class="pb-4 border-b border-gray-100 flex items-center justify-between">
+              <div>
+                <h2 class="font-sans text-sm font-bold text-gray-900 tracking-tight">Add New Relative</h2>
+                <p class="text-[11px] text-gray-400 mt-0.5">Forging link from <b>${m.name}</b>.</p>
+              </div>
+              <button onclick="changeSidebarMode('view')" class="text-gray-400 hover:text-gray-650 no-pan cursor-pointer">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+            
+            <form onsubmit="saveRelative(event, '${m.id}')" class="space-y-4 pt-5 flex-1 select-none no-pan">
+              
+              <!-- Connection Category Type -->
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Relationship</label>
+                <select id="rel-type" onchange="handleRelationTypeChange(this.value)" class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition bg-white text-gray-850">
+                  <option value="spouse">Spouse / Partner</option>
+                  <option value="child">Son / Daughter (Child)</option>
+                  <option value="father">Father (Parent)</option>
+                  <option value="mother">Mother (Parent)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Full Name</label>
+                <input required type="text" id="rel-name" placeholder="e.g. Eleanor Bennett" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Gender</label>
+                  <select id="rel-gender" class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition bg-white">
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                    <option value="non-binary">Non-Binary</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Birth Year</label>
+                  <input required type="number" id="rel-birth" placeholder="e.g. 1932" min="0" max="${new Date().getFullYear()}" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <input type="checkbox" id="rel-deceased-toggle" onchange="toggleDeceasedField('rel-deceased-block', this)" class="rounded text-gray-900 focus:ring-gray-900 border-gray-300 w-4 h-4 cursor-pointer" />
+                <label for="rel-deceased-toggle" class="text-xs font-semibold text-gray-750 cursor-pointer select-none">Is Deceased</label>
+              </div>
+
+              <div id="rel-deceased-block" class="hidden">
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Death Year</label>
+                <input type="number" id="rel-death" placeholder="e.g. 2021" min="0" max="${new Date().getFullYear()}" class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition" />
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1">Biography & Memories</label>
+                <textarea id="rel-notes" rows="3" placeholder="Share anecdotes, trades or life notes..." class="w-full border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition resize-none"></textarea>
+              </div>
+
+              <div>
+                <label class="block text-[9px] font-bold tracking-wider uppercase text-gray-400 mb-1.5">Avatar Branch Theme</label>
+                <div class="grid grid-cols-6 gap-2" id="rel-avatar-grid">
+                  ${renderColorSelectorGrid('rel-color', m.avatarColor)}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 pt-3">
+                <button type="button" onclick="changeSidebarMode('view')" class="w-full bg-gray-55 hover:bg-gray-100 border border-gray-200 text-gray-700 text-xs font-semibold py-2 rounded-lg transition">
+                  Cancel
+                </button>
+                <button type="submit" class="w-full bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold py-2 rounded-lg shadow-sm transition">
+                  Create Connection
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+
+      // 6. FORM HELPER FUNCTIONS
+      function renderColorSelectorGrid(idPrefix, currentHex = null) {
+        return colorsPalette.map((col, idx) => {
+          const isSelected = currentHex ? col.hex === currentHex : idx === 0;
+          return `
+            <label class="relative flex items-center justify-center p-0.5 border border-transparent rounded-lg cursor-pointer hover:scale-110 transition animate-fade-in select-none">
+              <input type="radio" name="${idPrefix}" value="${col.hex}" ${isSelected ? 'checked' : ''} class="peer absolute opacity-0 w-0 h-0" />
+              <div class="w-full aspect-square rounded-full shadow-xs border border-white peer-checked:ring-2 peer-checked:ring-offset-1 peer-checked:ring-gray-900 focus:outline-none" style="background-color: ${col.hex}" title="${col.name}"></div>
+            </label>
+          `;
+        }).join('');
+      }
+
+      function toggleDeceasedField(blockId, checkbox) {
+        const block = document.getElementById(blockId);
+        if (checkbox.checked) {
+          block.classList.remove('hidden');
+        } else {
+          block.classList.add('hidden');
+        }
+      }
+
+      function handleRelationTypeChange(val) {
+        const genderSelect = document.getElementById('rel-gender');
+        if (val === 'father') {
+          genderSelect.value = 'male';
+          genderSelect.disabled = true;
+        } else if (val === 'mother') {
+          genderSelect.value = 'female';
+          genderSelect.disabled = true;
+        } else {
+          genderSelect.disabled = false;
+        }
+      }
+
+      // Action routing
+      function changeSidebarMode(mode) {
+        sidebarMode = mode;
+        const previousSelect = selectedMemberId;
+        renderSidebar();
+      }
+
+      function selectMember(memberId, event) {
+        if (event) event.stopPropagation();
+        selectedMemberId = memberId;
+        sidebarMode = 'view';
+        renderWorkspace();
+      }
+
+
+      // Teleports viewport center cleanly with sleek camera pan translation
+      function teleportAndSelectRel(id) {
+        selectedMemberId = id;
+        sidebarMode = 'view';
+        renderWorkspace();
+
+        const matchingNode = currentLayoutNodes.find(n => n.parent1.id === id || (n.parent2 && n.parent2.id === id));
+        if (!matchingNode) return;
+
+        const viewportWidth = viewport.clientWidth;
+        const viewportHeight = viewport.clientHeight;
+
+        scale = Math.max(scale, 0.85); // ensure zoom ratio preserves nice readability
+        scale = Math.min(scale, 1.2);
+
+        // enable smooth animated transform on canvas
+        canvas.classList.add('transition-all', 'duration-500', 'ease-out');
+
+        panX = viewportWidth / 2 - matchingNode.x * scale;
+        panY = viewportHeight / 2 - matchingNode.y * scale;
+
+        updateTransform();
+
+        // revoke transition timers afterward so instant drag operations remain pristine
+        setTimeout(() => {
+          canvas.classList.remove('transition-all', 'duration-500', 'ease-out');
+        }, 510);
+      }
+
+
+      // Fast click links on canvas unit slots
+      function quickSelectPartner(parent1Id, event) {
+        if (event) event.stopPropagation();
+        selectedMemberId = parent1Id;
+        sidebarMode = 'add-relative';
+        renderSidebar();
+
+        const selectRelType = document.getElementById('rel-type');
+        selectRelType.value = 'spouse';
+        handleRelationTypeChange('spouse');
+      }
+
+      function addChildFromCouple(p1Id, p2Id, event) {
+        if (event) event.stopPropagation();
+        selectedMemberId = p1Id;
+        sidebarMode = 'add-relative';
+        renderSidebar();
+
+        const selectRelType = document.getElementById('rel-type');
+        selectRelType.value = 'child';
+        handleRelationTypeChange('child');
+        
+        // Save the dynamic spouse context so parent array builder pairs them both appropriately!
+        document.getElementById('rel-notes').placeholder = `Daughter / Son of ${members.find(x => x.id === p1Id).name} and ${members.find(x => x.id === p2Id).name}`;
+      }
+
+
+      // 7. DATA MUTATION OPERATIONS (C.R.U.D)
+      function saveFirstMember(e) {
+        e.preventDefault();
+        
+        const nameVal = document.getElementById('first-name').value.trim();
+        const genderVal = document.getElementById('first-gender').value;
+        const birthVal = parseInt(document.getElementById('first-birth').value);
+        const toggleDeceased = document.getElementById('first-deceased-toggle').checked;
+        const deathVal = toggleDeceased ? parseInt(document.getElementById('first-death').value) : null;
+        const notesVal = document.getElementById('first-notes').value.trim();
+        
+        const colorRadio = document.querySelector('input[name="first-color"]:checked');
+        const colorVal = colorRadio ? colorRadio.value : "#7c2d12";
+
+        const newAncestor = {
+          id: Date.now().toString(),
+          name: nameVal,
+          birthYear: birthVal,
+          deathYear: deathVal,
+          gender: genderVal,
+          notes: notesVal,
+          avatarColor: colorVal,
+          spouseId: null,
+          parents: []
+        };
+
+        members.push(newAncestor);
+        saveTreeToStorage();
+        
+        selectedMemberId = newAncestor.id;
+        sidebarMode = 'view';
+        
+        showToast("Created supreme ancestor node successfully!", "check-circle");
+        renderWorkspace();
+
+        setTimeout(() => {
+          resetView();
+        }, 150);
+      }
+
+      function saveEditMember(e, memberId) {
+        e.preventDefault();
+
+        const currentMember = members.find(m => m.id === memberId);
+        if (!currentMember) return;
+
+        const nameVal = document.getElementById('edit-name').value.trim();
+        const genderVal = document.getElementById('edit-gender').value;
+        const birthVal = parseInt(document.getElementById('edit-birth').value);
+        const toggleDeceased = document.getElementById('edit-deceased-toggle').checked;
+        const deathVal = toggleDeceased ? parseInt(document.getElementById('edit-death').value) : null;
+        const notesVal = document.getElementById('edit-notes').value.trim();
+        
+        const colorRadio = document.querySelector('input[name="edit-color"]:checked');
+        const colorVal = colorRadio ? colorRadio.value : "#7c2d12";
+
+        currentMember.name = nameVal;
+        currentMember.gender = genderVal;
+        currentMember.birthYear = birthVal;
+        currentMember.deathYear = deathVal;
+        currentMember.notes = notesVal;
+        currentMember.avatarColor = colorVal;
+
+        saveTreeToStorage();
+        sidebarMode = 'view';
+        
+        showToast(`Profile for ${nameVal} revised successfully!`, "check");
+        renderWorkspace();
+      }
+
+      function saveRelative(e, currentMemberId) {
+        e.preventDefault();
+
+        const activeMember = members.find(m => m.id === currentMemberId);
+        if (!activeMember) return;
+
+        const relType = document.getElementById('rel-type').value;
+        const nameVal = document.getElementById('rel-name').value.trim();
+        
+        // resolve disabled genders safely
+        let genderVal = document.getElementById('rel-gender').value;
+        if (relType === 'father') genderVal = 'male';
+        if (relType === 'mother') genderVal = 'female';
+
+        const birthVal = parseInt(document.getElementById('rel-birth').value);
+        const toggleDeceased = document.getElementById('rel-deceased-toggle').checked;
+        const deathVal = toggleDeceased ? parseInt(document.getElementById('rel-death').value) : null;
+        const notesVal = document.getElementById('rel-notes').value.trim();
+        
+        const colorRadio = document.querySelector('input[name="rel-color"]:checked');
+        const colorVal = colorRadio ? colorRadio.value : "#7c2d12";
+
+        const relativeId = Date.now().toString();
+        const newRelative = {
+          id: relativeId,
+          name: nameVal,
+          birthYear: birthVal,
+          deathYear: deathVal,
+          gender: genderVal,
+          notes: notesVal,
+          avatarColor: colorVal,
+          spouseId: null,
+          parents: []
+        };
+
+        // Inject relationship linkages depending on category selection
+        if (relType === 'spouse') {
+          // One-to-One Spouse Connection
+          if (activeMember.spouseId) {
+            // Already married - split previous spouse relationship out cleanly first
+            const pastSpouse = members.find(x => x.id === activeMember.spouseId);
+            if (pastSpouse) {
+              pastSpouse.spouseId = null;
+            }
+          }
+          newRelative.spouseId = activeMember.id;
+          activeMember.spouseId = relativeId;
+
+        } else if (relType === 'child') {
+          // Daughter / Son connection
+          // Child lists selected member + selected member's active spouse (if any) as their parents
+          newRelative.parents = [activeMember.id];
+          if (activeMember.spouseId) {
+            newRelative.parents.push(activeMember.spouseId);
+          }
+
+        } else if (relType === 'father' || relType === 'mother') {
+          // Parent linkage
+          // Append parent to child's parents array
+          if (!activeMember.parents) activeMember.parents = [];
+          
+          if (activeMember.parents.length >= 2) {
+            showToast("Warning: This member already has two parents listed in database.", "alert-triangle");
+            return;
+          }
+
+          activeMember.parents.push(relativeId);
+
+          // Auto-couple parents if adding second parent
+          if (activeMember.parents.length === 2) {
+            const firstParentId = activeMember.parents[0];
+            const otherParent = members.find(x => x.id === firstParentId);
+            if (otherParent) {
+              otherParent.spouseId = relativeId;
+              newRelative.spouseId = firstParentId;
+            }
+          }
+        }
+
+        members.push(newRelative);
+        saveTreeToStorage();
+        
+        // Set view inspect focus directly onto our newly added kin node
+        selectedMemberId = relativeId;
+        sidebarMode = 'view';
+        
+        showToast(`Created relation linkage with ${nameVal}!`, "git-merge");
+        renderWorkspace();
+
+        setTimeout(() => {
+          teleportAndSelectRel(relativeId);
+        }, 150);
+      }
+
+      function confirmDeleteMember(memberId) {
+        const m = members.find(x => x.id === memberId);
+        if (!m) return;
+
+        const approved = confirm(`Are you sure you want to permanently delete ${m.name} from your genealogy archive? This action will auto-clean surrounding relationship links safely.`);
+        if (!approved) return;
+
+        // CASCADE CLEANUP
+        // 1. Clear spouse pointer
+        if (m.spouseId) {
+          const spouse = members.find(x => x.id === m.spouseId);
+          if (spouse) spouse.spouseId = null;
+        }
+
+        // 2. Clear parent arrays referring to this id in children
+        members.forEach(x => {
+          if (x.parents && x.parents.includes(memberId)) {
+            x.parents = x.parents.filter(pId => pId !== memberId);
+          }
+        });
+
+        // 3. Remove from local array
+        members = members.filter(x => x.id !== memberId);
+        saveTreeToStorage();
+
+        selectedMemberId = null;
+        sidebarMode = 'view';
+        
+        showToast(`Cascade-cleared profile and references of ${m.name}.`, "trash-2");
+        renderWorkspace();
+      }
+
+      function clearEverything() {
+        if (members.length === 0) return;
+        
+        const approved = confirm("WARNING: Are you absolutely certain you want to wipe the entire family tree database? This will clear all data.");
+        if (!approved) return;
+
+        members = [];
+        saveTreeToStorage();
+        selectedMemberId = null;
+        sidebarMode = 'create-first';
+        
+        showToast("Wiped archive completely.", "trash-2");
+        renderWorkspace();
+      }
+
+      function loadSampleTemplate() {
+        const approved = confirm("Would you like to overwrite your current lineage database and load the Cozy 3-Generation Family Tree sample?");
+        if (!approved) return;
+
+        members = JSON.parse(JSON.stringify(sampleFamilyTree));
+        saveTreeToStorage();
+        selectedMemberId = "1"; // Select Grandpa Richard
+        sidebarMode = 'view';
+
+        showToast("Initialized 13-member seed tree!", "book-open");
+        renderWorkspace();
+
+        setTimeout(() => {
+          resetView();
+        }, 160);
+      }
+
+      // 8. TOAST NOTIFICATIONS LAYOUT CREATOR
+      function showToast(message, iconName = "check") {
+        const toast = document.getElementById('toast');
+        const iconContainer = document.getElementById('toast-icon');
+        const msgContainer = document.getElementById('toast-msg');
+
+        iconContainer.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4"></i>`;
+        msgContainer.innerText = message;
+        
+        lucide.createIcons();
+
+        // animate entry
+        toast.classList.remove('translate-y-[-100px]', 'opacity-0');
+        toast.classList.add('translate-y-0', 'opacity-100');
+
+        setTimeout(() => {
+          // animate exit out
+          toast.classList.remove('translate-y-0', 'opacity-100');
+          toast.classList.add('translate-y-[-100px]', 'opacity-0');
+        }, 3200);
+      }
+
+
+      // 9. DYNAMIC PORTAL DATA PORTABILITY: IMPORT / EXPORT BACKUPS
+      function exportJSON() {
+        if (members.length === 0) {
+          showToast("Family database is empty. Add a member before exporting.", "alert-circle");
+          return;
+        }
+
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(members, null, 2));
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute("href", dataStr);
+        downloadAnchor.setAttribute("download", "family_tree_backup.json");
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+
+        showToast("Downloaded family_tree_backup.json successfully!", "download");
+      }
+
+      function triggerImport() {
+        document.getElementById('import-input').click();
+      }
+
+      function importJSON(event) {
+        const inputFiles = event.target.files;
+        if (inputFiles.length === 0) return;
+
+        const file = inputFiles[0];
+        const reader = new FileReader();
+        
+        reader.onload = (e) => {
+          try {
+            const importedArr = JSON.parse(e.target.result);
+            if (!Array.isArray(importedArr)) {
+              alert("Error: File format invalid. Root data structure must be a JSON array of member nodes.");
+              return;
+            }
+
+            // Quick sanity check validation
+            for (let i = 0; i < importedArr.length; i++) {
+              const check = importedArr[i];
+              if (!check.id || !check.name || !check.gender || !check.birthYear) {
+                alert(`Error: Node at index ${i} is missing one of required fields (id, name, gender, birthYear)`);
+                return;
+              }
+            }
+
+            members = importedArr;
+            saveTreeToStorage();
+            
+            // Try selecting the oldest root
+            const rootIds = getRoots();
+            selectedMemberId = rootIds.length > 0 ? rootIds[0] : (members.length > 0 ? members[0].id : null);
+            sidebarMode = 'view';
+
+            showToast("Lineage database imported successfully!", "upload-cloud");
+            renderWorkspace();
+
+            setTimeout(() => {
+              resetView();
+            }, 180);
+
+          } catch (err) {
+            console.error("JSON parsing error", err);
+            alert("Corrupt JSON Format! Please upload a valid family tree JSON file.");
+          }
+        };
+
+        reader.readAsText(file);
+        // Clear input to allow uploading same file again
+        event.target.value = '';
+      }
+
+
+      // 10. REAL-TIME SEARCH BAR ALIGNMENTS
+      function handleSearch(val) {
+        searchFilter = val.trim();
+        const clearBtn = document.getElementById('clear-search');
+        if (searchFilter) {
+          clearBtn.classList.remove('hidden');
+        } else {
+          clearBtn.classList.add('hidden');
+        }
+        renderTreeCanvas();
+      }
+
+      function clearSearch() {
+        document.getElementById('search-input').value = "";
+        searchFilter = "";
+        document.getElementById('clear-search').classList.add('hidden');
+        renderTreeCanvas();
+      }
+
+    </script>
+  </body>
+</html>
